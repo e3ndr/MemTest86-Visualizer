@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MemTest86 Log Visualizer</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --panel: #161b22;
+  --panel2: #0f141b;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --green: #2ea043;
+  --yellow: #d29922;
+  --red: #f85149;
+  --blue: #58a6ff;
+  --bad: #ff7b72;
+  --shadow: rgba(0,0,0,.35);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(circle at 20% 0%, #172033 0, var(--bg) 38rem); color: var(--text); }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 18px 56px; }
+h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -.02em; }
+p { color: var(--muted); line-height: 1.45; }
+.card { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 12px 32px var(--shadow); padding: 18px; margin: 16px 0; }
+.drop { display: block; border: 1.5px dashed #57606a; background: rgba(88,166,255,.06); padding: 28px; border-radius: 14px; text-align: center; cursor: pointer; transition: .15s ease; }
+.drop.drag { border-color: var(--blue); background: rgba(88,166,255,.14); }
+.drop strong { display: block; color: var(--text); font-size: 18px; margin-bottom: 6px; }
+input[type=file] { display: none; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.kpi { background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.kpi .value { font-size: 18px; margin-top: 4px; font-weight: 700; }
+.badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); padding: 5px 9px; border-radius: 999px; color: var(--muted); background: var(--panel2); font-size: 12px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.green { background: var(--green); } .yellow { background: var(--yellow); } .red { background: var(--red); }
+.controls { margin-top: 12px; }
+select, button { background: #0d1117; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--blue); }
+.hidden { display: none !important; }
+.notice { border-left: 4px solid var(--yellow); padding: 10px 12px; background: rgba(210,153,34,.1); color: #f0d99a; border-radius: 8px; }
+.error { border-left-color: var(--red); color: #ffd3d0; background: rgba(248,81,73,.12); }
+.danger { border-left-color: var(--red); color: #ffd3d0; background: rgba(248,81,73,.12); }
+.notice strong { color: var(--text); }
+.bank { margin-top: 18px; }
+.bank-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.bank-title { font-weight: 700; }
+.bank-meta { color: var(--muted); font-size: 12px; }
+.canvas-wrap { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #07100a; }
+canvas { display: block; width: 100%; height: 38px; image-rendering: pixelated; }
+.axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.detail { background: #0b1017; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-top: 14px; min-height: 96px; }
+.detail h3 { margin: 0 0 8px; font-size: 16px; }
+.detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.detail-box { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.detail-box h4 { margin: 0 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+pre { white-space: pre-wrap; word-break: break-word; margin: 0; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #c9d1d9; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+th, td { border-bottom: 1px solid var(--border); padding: 8px; text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+.small { font-size: 12px; color: var(--muted); }
+
+.bcd-controls { margin-top: 12px; }
+.bcd-band { display: grid; grid-template-columns: minmax(180px, 1fr) 110px 110px 110px 110px; gap: 10px; align-items: center; background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-top: 8px; }
+.bcd-band.disabled { opacity: .55; }
+.bcd-band-title { font-weight: 700; }
+.bcd-band-meta { color: var(--muted); font-size: 12px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.bcd-band input[type=number] { width: 80px; background: #0d1117; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+.bcd-band label, .bcd-controls label { color: var(--muted); font-size: 13px; }
+.bcd-command-box { margin-top: 12px; }
+.bcd-command-box pre { background: #080c12; border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+@media (max-width: 820px) { .bcd-band { grid-template-columns: 1fr 1fr; } }
+
+</style>
+</head>
+<body>
+<main>
+  <h1>MemTest86 Log Visualizer</h1>
+  <p>Drop a MemTest86 <code>.log</code> file here. The app parses the raw log locally in your browser, validates that it looks like a MemTest86 result, maps memory errors into chunked horizontal bars, and can generate Windows <code>bcdedit</code> bad-memory commands plus Linux <code>memmap=</code> kernel parameters from the failing physical pages.</p>
+
+  <section class="card">
+    <label id="drop" class="drop">
+      <strong>Choose or drop a MemTest86 .log file</strong>
+      <span>Nothing is uploaded. Everything runs client-side.</span>
+      <input id="file" type="file" accept=".log,.txt,text/plain">
+    </label>
+    <div id="message" class="notice hidden"></div>
+  </section>
+
+  <section id="app" class="hidden">
+    <section class="card">
+      <div class="row" style="justify-content: space-between;">
+        <div>
+          <h2 style="margin:0 0 6px">Run summary</h2>
+          <div id="subtitle" class="small"></div>
+        </div>
+        <div class="legend">
+          <span class="badge"><span class="dot green"></span>green: no errors in chunk</span>
+          <span class="badge"><span class="dot yellow"></span>yellow: disagreement / partial CPU evidence</span>
+          <span class="badge"><span class="dot red"></span>red: all participating CPUs reported the same chunk error signature</span>
+        </div>
+      </div>
+      <div id="kpis" class="kpis" style="margin-top:14px"></div>
+      <div class="controls row">
+        <label>Chunk size
+          <select id="chunkSize">
+            <option value="adaptive">Adaptive</option>
+            <option value="32768">32 KiB</option>
+            <option value="1048576">1 MiB</option>
+            <option value="16777216">16 MiB</option>
+            <option value="67108864">64 MiB</option>
+            <option value="268435456">256 MiB</option>
+          </select>
+        </label>
+        <button id="fitErrors">Zoom address extent to observed errors</button>
+        <button id="fitAll">Show full tested memory</button>
+        <span id="renderNote" class="small"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0">Memory map</h2>
+      <div id="bankWarning" class="notice hidden"></div>
+      <div id="banks"></div>
+      <div id="detail" class="detail"><span class="small">Hover a yellow or red area to inspect CPU/test details.</span></div>
+    </section>
+
+
+    <section class="card">
+      <h2 style="margin-top:0">OS bad-memory quarantine generator</h2>
+      <p class="small">Builds Windows BCDEdit commands and Linux <code>memmap=</code> kernel parameters from the parsed failing physical addresses. Addresses are rounded down to 4 KiB PFNs. Toggle whole bands off if you want to ignore one-off gremlin pages, or make the main clusters fat with guard pages.</p>
+      <div class="notice danger" style="margin-top:10px">
+        <strong>Use this at your own risk.</strong> These commands patch around bad physical memory; they do not repair the CPU, board, or DIMMs. Write down every command you apply and keep the disable/clear commands. If this tool finds several separated bad memory areas, you should seriously consider replacing, warrantying, or RMAing parts instead of treating page quarantine as a permanent fix.
+      </div>
+      <div id="bcdRiskWarning" class="notice hidden" style="margin-top:10px"></div>
+      <div class="controls row bcd-controls">
+        <label>Default guard pages
+          <input id="bcdDefaultGuard" type="number" min="0" max="4096" step="1" value="8" style="width:90px">
+        </label>
+        <label>Merge gap pages
+          <input id="bcdMergeGap" type="number" min="0" max="4096" step="1" value="1" style="width:90px">
+        </label>
+        <button id="bcdApplyDefaults" type="button">Apply defaults to all bands</button>
+        <button id="bcdCopyCommand" type="button">Copy Windows command</button>
+        <button id="linuxCopyCommand" type="button">Copy Linux params</button>
+        <span id="bcdCopyStatus" class="small"></span>
+      </div>
+      <div id="bcdSummary" class="small" style="margin-top:10px"></div>
+      <div id="bcdBands"></div>
+      <div class="bcd-command-box">
+        <h3 style="font-size:16px;margin-bottom:8px">Active guarded command</h3>
+        <pre id="bcdCommand"></pre>
+      </div>
+      <div class="bcd-command-box">
+        <h3 style="font-size:16px;margin-bottom:8px">Exact-page command</h3>
+        <pre id="bcdExactCommand"></pre>
+      </div>
+      <div class="bcd-command-box">
+        <h3 style="font-size:16px;margin-bottom:8px">Linux kernel parameters, active guarded bands</h3>
+        <p class="small">Append these to your kernel command line. For GRUB, put the escaped form inside <code>GRUB_CMDLINE_LINUX_DEFAULT</code> or <code>GRUB_CMDLINE_LINUX</code>, then regenerate your bootloader config.</p>
+        <pre id="linuxCommand"></pre>
+      </div>
+      <div class="bcd-command-box">
+        <h3 style="font-size:16px;margin-bottom:8px">Linux GRUB snippet</h3>
+        <pre id="linuxGrubCommand"></pre>
+      </div>
+      <div class="bcd-command-box">
+        <h3 style="font-size:16px;margin-bottom:8px">Clear / disable commands</h3>
+        <pre>bcdedit /deletevalue {badmemory} badmemorylist
+bcdedit /deletevalue {badmemory} badmemoryaccess
+
+# Linux: remove the generated memmap=... parameters from your bootloader config,
+# then regenerate it, for example:
+# sudo update-grub
+# or: sudo grub-mkconfig -o /boot/grub/grub.cfg</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0">Tests parsed from log</h2>
+      <div id="tests"></div>
+    </section>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const state = { parsed: null, viewMode: 'all', canvases: [] };
+  const colors = { green: '#2ea043', yellow: '#d29922', red: '#f85149', empty: '#0b2613' };
+
+  const drop = $('drop');
+  const fileInput = $('file');
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('drag'); handleFile(e.dataTransfer.files[0]); });
+  fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+  $('chunkSize').addEventListener('change', render);
+  $('fitErrors').addEventListener('click', () => { state.viewMode = 'errors'; render(); });
+  $('fitAll').addEventListener('click', () => { state.viewMode = 'all'; render(); });
+  $('bcdApplyDefaults').addEventListener('click', () => applyBcdDefaults(true));
+  $('bcdCopyCommand').addEventListener('click', copyBcdCommand);
+  $('linuxCopyCommand').addEventListener('click', copyLinuxCommand);
+  $('bcdMergeGap').addEventListener('change', () => rebuildBcdBands());
+  $('bcdBands').addEventListener('input', handleBcdBandInput);
+  $('bcdBands').addEventListener('change', handleBcdBandInput);
+
+  function showMessage(text, isError=false) {
+    const el = $('message');
+    el.textContent = text;
+    el.classList.remove('hidden', 'error');
+    if (isError) el.classList.add('error');
+  }
+
+  async function handleFile(file) {
+    if (!file) return;
+    const text = await file.text();
+    try {
+      const parsed = parseLog(text, file.name);
+      state.parsed = parsed;
+      state.viewMode = 'all';
+      $('message').classList.add('hidden');
+      $('app').classList.remove('hidden');
+      render();
+    } catch (err) {
+      $('app').classList.add('hidden');
+      showMessage(err.message || String(err), true);
+    }
+  }
+
+  function parseHex(s) { return Number.parseInt(s.replace(/^0x/i, ''), 16); }
+  function fmtAddr(n) { return '0x' + Math.max(0, Math.floor(n)).toString(16).toUpperCase(); }
+  function fmtBytes(n) {
+    if (!Number.isFinite(n)) return 'unknown';
+    const units = ['B','KiB','MiB','GiB','TiB'];
+    let v = n, u = 0;
+    while (v >= 1024 && u < units.length - 1) { v /= 1024; u++; }
+    return (u === 0 ? v.toFixed(0) : v.toFixed(v >= 100 ? 1 : 2)) + ' ' + units[u];
+  }
+  function nextPow2(n) { return Math.pow(2, Math.ceil(Math.log2(Math.max(1, n)))); }
+
+  function parseLog(raw, fileName) {
+    const text = raw.replace(/\r/g, '\n');
+    if (!/MemTest86\s+V/i.test(text)) throw new Error('That does not look like a MemTest86 log: missing MemTest86 version line.');
+    if (!/(Running test #|\[MEM ERROR|Test result:)/i.test(text)) throw new Error('That looks like MemTest86 output, but not a completed or useful test result log.');
+
+    const lines = text.split(/\n+/);
+    const version = (text.match(/MemTest86\s+V[^\n\r]+/i) || ['MemTest86'])[0].replace(/^.*?(MemTest86)/, '$1').trim();
+    const bios = (text.match(/SMBIOS BIOS INFO Vendor: "([^"]*)", Version: "([^"]*)", Release Date: "([^"]*)"/) || []);
+    const system = (text.match(/SMBIOS SYSTEM INFO Manufacturer: "([^"]*)", Product: "([^"]*)", Version: "([^"]*)"/) || []);
+    const cpu = (text.match(/Vendor ID: .*? Brand ID: ([^\n\r]+)/) || text.match(/CPU Type<\/td>.*?altvalue">([^<]+)/) || [,''])[1].trim();
+    const totalMem = (text.match(/mem_size - Total memory size \((\d+) bytes\)/) || [])[1];
+    const resultMatch = text.match(/Test result:\s*(\w+)(?:\s*\(Errors:\s*(\d+)\))?/i);
+    const reportPath = (text.match(/Report saved to:\s*([^\n\r]+)/i) || [,''])[1].trim();
+
+    const apSet = new Set([0]);
+    for (const m of text.matchAll(/Starting AP#(\d+)/g)) apSet.add(Number(m[1]));
+
+    const tests = new Map();
+    const errors = [];
+    const lockedRanges = [];
+    const moduleSlots = [];
+    let currentTest = null;
+
+    for (const line of lines) {
+      let m;
+      m = line.match(/Running test #(\d+) \((Test\s+(\d+)\s+\[([^\]]+)\])\)/);
+      if (m) {
+        currentTest = Number(m[3]);
+        tests.set(currentTest, { id: currentTest, runIndex: Number(m[1]), name: m[4], oneCpu: /1 CPU/i.test(m[4]), cumulative: null, bufferFull: 0, errors: 0 });
+        continue;
+      }
+      m = line.match(/Test execution time: .*?\(Test\s+(\d+) cumulative error count:\s*(\d+), buffer full count:\s*(\d+)\)/);
+      if (m) {
+        const t = tests.get(Number(m[1])) || { id: Number(m[1]), name: 'Test ' + m[1] };
+        t.cumulative = Number(m[2]);
+        t.bufferFull = Number(m[3]);
+        tests.set(t.id, t);
+        continue;
+      }
+      m = line.match(/\[MEM ERROR[^\]]*\]\s*Test:\s*(\d+),\s*CPU:\s*(\d+),\s*Address:\s*([0-9A-Fa-f]+),\s*Expected:\s*([0-9A-Fa-f]+),\s*Actual:\s*([0-9A-Fa-f]+)/);
+      if (m) {
+        const tId = Number(m[1]), cpuId = Number(m[2]);
+        apSet.add(cpuId);
+        const t = tests.get(tId) || { id: tId, runIndex: tId, name: 'Unknown test ' + tId, oneCpu: false, cumulative: null, bufferFull: 0, errors: 0 };
+        t.errors++;
+        tests.set(tId, t);
+        const address = parseHex(m[3]);
+        const expected = m[4].toUpperCase().padStart(8, '0');
+        const actual = m[5].toUpperCase().padStart(8, '0');
+        errors.push({ test: tId, testName: t.name, cpu: cpuId, address, expected, actual, bitMask: xorHex(expected, actual), line: stripPrefix(line) });
+        continue;
+      }
+      m = line.match(/Memory range locked:\s*0x([0-9A-Fa-f]+)\s*-\s*0x([0-9A-Fa-f]+)/);
+      if (m) lockedRanges.push({ start: parseHex(m[1]), end: parseHex(m[2]) });
+
+      m = line.match(/\[Slot\s+(\d+)\].*?Size:\s*(\d+).*?Speed:\s*(\d+)/);
+      if (m && Number(m[2]) > 0) {
+        moduleSlots.push({ slot: Number(m[1]), sizeBytes: Number(m[2]) * 1024 * 1024, speed: Number(m[3]), label: 'Slot ' + m[1] });
+      }
+    }
+
+    if (!errors.length && (!resultMatch || !/PASS/i.test(resultMatch[1]))) throw new Error('No MemTest86 memory-error lines were found, and the log does not clearly show a PASS result. Rejecting as ambiguous.');
+
+    let minAddr = 0, maxAddr = totalMem ? Number(totalMem) : 0;
+    if (lockedRanges.length) {
+      minAddr = Math.min(...lockedRanges.map(r => r.start));
+      maxAddr = Math.max(...lockedRanges.map(r => r.end));
+    } else if (errors.length) {
+      minAddr = 0;
+      maxAddr = Math.max(...errors.map(e => e.address)) + 1;
+    }
+    if (totalMem && Number(totalMem) > maxAddr) maxAddr = Number(totalMem);
+
+    const cpus = Array.from(apSet).sort((a,b) => a-b);
+    const banks = inferBanks(moduleSlots, minAddr, maxAddr);
+    const parsed = { fileName, rawLength: raw.length, version, bios, system, cpu, totalMem: totalMem ? Number(totalMem) : null, result: resultMatch ? resultMatch[1].toUpperCase() : 'UNKNOWN', totalErrors: resultMatch && resultMatch[2] ? Number(resultMatch[2]) : errors.length, reportPath, tests: Array.from(tests.values()).sort((a,b) => a.id-b.id), cpus, errors, minAddr, maxAddr, lockedRanges, moduleSlots, banks, bcdSettings: { guard: 8, mergeGap: 1 }, bcdBands: [] };
+    parsed.bcdBands = buildBcdBands(parsed);
+    return parsed;
+  }
+
+  function stripPrefix(line) { return line.replace(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s+-\s+/, '').trim(); }
+  function xorHex(a, b) {
+    try {
+      const x = BigInt('0x' + a) ^ BigInt('0x' + b);
+      return x.toString(16).toUpperCase().padStart(Math.max(a.length, b.length), '0');
+    } catch { return '?'; }
+  }
+  function inferBanks(slots, minAddr, maxAddr) {
+    const totalSpan = maxAddr - minAddr;
+    if (!slots.length) return [{ name: 'Tested memory', start: minAddr, end: maxAddr, inferred: false, note: 'No populated SMBIOS memory-device sizes were found.' }];
+    const sum = slots.reduce((a,s) => a + s.sizeBytes, 0);
+    let cursor = minAddr;
+    return slots.map((s, idx) => {
+      const portion = idx === slots.length - 1 ? maxAddr - cursor : Math.round(totalSpan * (s.sizeBytes / sum));
+      const b = { name: `Logical bank ${idx + 1} (${s.label}, ${fmtBytes(s.sizeBytes)})`, start: cursor, end: Math.min(maxAddr, cursor + portion), inferred: true, note: 'Inferred from SMBIOS module sizes; MemTest86 log did not provide physical address-to-DIMM mapping.' };
+      cursor = b.end;
+      return b;
+    });
+  }
+
+  function render() {
+    const p = state.parsed;
+    if (!p) return;
+    renderSummary(p);
+    renderTests(p);
+    renderBanks(p);
+    renderBcd(p);
+  }
+
+  function renderSummary(p) {
+    $('subtitle').textContent = `${p.fileName} -- ${p.version}`;
+    const k = [
+      ['Result', p.result],
+      ['Logged errors', `${p.totalErrors} (${p.errors.length} stored lines parsed)`],
+      ['CPUs inferred', p.cpus.join(', ') || 'unknown'],
+      ['Tested span', `${fmtAddr(p.minAddr)} - ${fmtAddr(p.maxAddr)} (${fmtBytes(p.maxAddr - p.minAddr)})`],
+      ['System', p.system[1] ? `${p.system[1]} ${p.system[2]}` : 'unknown'],
+      ['CPU', p.cpu || 'unknown'],
+      ['BIOS', p.bios[1] ? `${p.bios[1]} ${p.bios[2]} (${p.bios[3]})` : 'unknown'],
+      ['Modules', p.moduleSlots.length ? p.moduleSlots.map(s => `${s.label}: ${fmtBytes(s.sizeBytes)}`).join(', ') : 'unknown']
+    ];
+    $('kpis').innerHTML = k.map(([label, value]) => `<div class="kpi"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join('');
+  }
+
+  function selectedRange(p) {
+    if (state.viewMode === 'errors' && p.errors.length) {
+      const lo = Math.min(...p.errors.map(e => e.address));
+      const hi = Math.max(...p.errors.map(e => e.address)) + 1;
+      const pad = Math.max(1024 * 1024, Math.floor((hi - lo) * 0.08));
+      return { start: Math.max(p.minAddr, lo - pad), end: Math.min(p.maxAddr, hi + pad) };
+    }
+    return { start: p.minAddr, end: p.maxAddr };
+  }
+
+  function getChunkSize(rangeBytes) {
+    const v = $('chunkSize').value;
+    if (v !== 'adaptive') return Number(v);
+    return Math.max(32 * 1024, nextPow2(rangeBytes / 900));
+  }
+
+  function renderBanks(p) {
+    state.canvases = [];
+    const view = selectedRange(p);
+    const chunkSize = getChunkSize(view.end - view.start);
+    $('renderNote').textContent = `Rendering ${fmtBytes(chunkSize)} chunks over ${state.viewMode === 'errors' ? 'error extent' : 'full tested span'}.`;
+    const warning = $('bankWarning');
+    if (p.banks.some(b => b.inferred)) {
+      warning.textContent = 'Bank splits are logical/inferred from populated SMBIOS module sizes. The log does not prove physical address-to-DIMM mapping, so use bank labels as a navigation aid, not a slot diagnosis.';
+      warning.classList.remove('hidden');
+    } else warning.classList.add('hidden');
+
+    $('banks').innerHTML = '';
+    p.banks.forEach((bank, bankIndex) => {
+      const start = Math.max(bank.start, view.start), end = Math.min(bank.end, view.end);
+      if (end <= start) return;
+      const div = document.createElement('div');
+      div.className = 'bank';
+      div.innerHTML = `<div class="bank-head"><div><div class="bank-title">${esc(bank.name)}</div><div class="bank-meta">${fmtAddr(start)} - ${fmtAddr(end)} · ${fmtBytes(end - start)}</div></div><div class="bank-meta">${esc(bank.note || '')}</div></div><div class="canvas-wrap"><canvas height="38"></canvas></div><div class="axis"><span>${fmtAddr(start)}</span><span>${fmtAddr(end)}</span></div>`;
+      $('banks').appendChild(div);
+      const canvas = div.querySelector('canvas');
+      setupCanvas(canvas, p, { ...bank, start, end }, chunkSize, bankIndex);
+    });
+  }
+
+  function setupCanvas(canvas, p, bank, chunkSize, bankIndex) {
+    const ctx = canvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const cssWidth = canvas.parentElement.clientWidth;
+    canvas.width = Math.max(1, Math.floor(cssWidth * dpr));
+    canvas.height = Math.floor(38 * dpr);
+    ctx.scale(dpr, dpr);
+    const w = cssWidth, h = 38;
+    const chunkCount = Math.max(1, Math.ceil((bank.end - bank.start) / chunkSize));
+    const classifications = new Array(chunkCount);
+    const errorsByChunk = new Map();
+    for (const e of p.errors) {
+      if (e.address < bank.start || e.address >= bank.end) continue;
+      const idx = Math.floor((e.address - bank.start) / chunkSize);
+      if (!errorsByChunk.has(idx)) errorsByChunk.set(idx, []);
+      errorsByChunk.get(idx).push(e);
+    }
+    for (let i = 0; i < chunkCount; i++) classifications[i] = classifyChunk(p, errorsByChunk.get(i) || []);
+
+    for (let x = 0; x < w; x++) {
+      const ci = Math.min(chunkCount - 1, Math.floor(x / w * chunkCount));
+      ctx.fillStyle = colors[classifications[ci].status] || colors.green;
+      ctx.fillRect(x, 0, 1, h);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,.18)';
+    for (const [idx] of errorsByChunk) {
+      const x = Math.floor(idx / chunkCount * w);
+      ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, h); ctx.stroke();
+    }
+
+    canvas.addEventListener('mousemove', ev => {
+      const rect = canvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const idx = Math.min(chunkCount - 1, Math.max(0, Math.floor(x / rect.width * chunkCount)));
+      const info = classifications[idx];
+      const cStart = bank.start + idx * chunkSize;
+      const cEnd = Math.min(bank.end, cStart + chunkSize);
+      if (info.status === 'green') {
+        $('detail').innerHTML = `<h3>Clean chunk</h3><div class="small">${esc(bank.name)} · ${fmtAddr(cStart)} - ${fmtAddr(cEnd)} · no logged errors in this chunk.</div>`;
+      } else {
+        renderDetail(p, bank, cStart, cEnd, info);
+      }
+    });
+    state.canvases.push({ canvas, p, bank, chunkSize, bankIndex });
+  }
+
+  function classifyChunk(p, errs) {
+    if (!errs.length) return { status: 'green', errs, byTest: [] };
+    const byTest = groupBy(errs, e => e.test);
+    let anyYellow = false, anyRed = false;
+    const testDetails = [];
+    for (const [testId, list] of byTest) {
+      const test = p.tests.find(t => t.id === Number(testId));
+      const participating = test && test.oneCpu ? [0] : p.cpus;
+      const cpuSets = new Map();
+      for (const cpu of participating) cpuSets.set(cpu, new Set());
+      for (const e of list) {
+        if (!cpuSets.has(e.cpu)) cpuSets.set(e.cpu, new Set());
+        cpuSets.get(e.cpu).add(signature(e));
+      }
+      const serialized = participating.map(cpu => Array.from(cpuSets.get(cpu) || []).sort().join('|'));
+      const first = serialized[0] || '';
+      const allSame = serialized.every(s => s === first);
+      const allNonEmpty = serialized.every(s => s.length > 0);
+      const red = participating.length > 1 && allSame && allNonEmpty;
+      if (red) anyRed = true; else anyYellow = true;
+      testDetails.push({ testId: Number(testId), testName: test ? test.name : 'Unknown test', red, participating, cpuSets, errs: list });
+    }
+    return { status: anyYellow ? 'yellow' : (anyRed ? 'red' : 'yellow'), errs, byTest: testDetails };
+  }
+
+  function signature(e) { return `${fmtAddr(e.address)} exp=${e.expected} act=${e.actual} xor=${e.bitMask}`; }
+  function groupBy(arr, fn) {
+    const m = new Map();
+    for (const item of arr) { const k = fn(item); if (!m.has(k)) m.set(k, []); m.get(k).push(item); }
+    return m;
+  }
+
+  function renderDetail(p, bank, start, end, info) {
+    const statusText = info.status === 'red' ? 'RED: corroborated same-error signature' : 'YELLOW: disagreement / partial evidence';
+    const byCpu = groupBy(info.errs, e => e.cpu);
+    const cpuSummary = p.cpus.map(cpu => {
+      const list = byCpu.get(cpu) || [];
+      const sample = list.slice(0, 4).map(e => `${fmtAddr(e.address)} xor ${e.bitMask}`).join('\n');
+      return `CPU ${cpu}: ${list.length} logged error(s)${sample ? '\n' + sample : ''}`;
+    }).join('\n\n');
+    const tests = info.byTest.map(t => {
+      const out = [];
+      out.push(`Test ${t.testId}: ${t.testName}`);
+      out.push(t.red ? 'All participating CPUs reported the same signature set.' : 'CPU signature sets differ, or at least one participating CPU had no logged error in this chunk.');
+      const sigGroups = new Map();
+      for (const cpu of t.participating) {
+        const key = Array.from(t.cpuSets.get(cpu) || []).sort().join('\n') || '(no logged error)';
+        if (!sigGroups.has(key)) sigGroups.set(key, []);
+        sigGroups.get(key).push(cpu);
+      }
+      for (const [sig, cpus] of sigGroups) out.push(`CPUs ${cpus.join(', ')}:\n${sig}`);
+      return out.join('\n');
+    }).join('\n\n---\n\n');
+    const samples = info.errs.slice(0, 16).map(e => e.line).join('\n');
+    $('detail').innerHTML = `<h3>${esc(statusText)}</h3><div class="small">${esc(bank.name)} · ${fmtAddr(start)} - ${fmtAddr(end)} · ${info.errs.length} parsed error line(s)</div><div class="detail-grid" style="margin-top:12px"><div class="detail-box"><h4>Per CPU</h4><pre>${esc(cpuSummary)}</pre></div><div class="detail-box"><h4>Outlier analysis</h4><pre>${esc(tests)}</pre></div></div><div class="detail-box" style="margin-top:10px"><h4>Sample raw log lines</h4><pre>${esc(samples || 'none')}</pre></div>`;
+  }
+
+
+  function pageOf(addr) { return Math.floor(addr / 4096); }
+  function fmtPfn(pfn) { return '0x' + Math.max(0, Math.floor(pfn)).toString(16).toUpperCase(); }
+  function fmtPfnRange(start, end) { return start === end ? fmtPfn(start) : `${fmtPfn(start)} - ${fmtPfn(end)}`; }
+  function pfnListFromRange(start, end) {
+    const out = [];
+    for (let p = start; p <= end; p++) out.push(p);
+    return out;
+  }
+  function buildBcdBands(p) {
+    const guard = Number(p.bcdSettings?.guard ?? 8);
+    const mergeGap = Number(p.bcdSettings?.mergeGap ?? 1);
+    const byPfn = new Map();
+    for (const e of p.errors) {
+      const pfn = pageOf(e.address);
+      if (!byPfn.has(pfn)) byPfn.set(pfn, []);
+      byPfn.get(pfn).push(e);
+    }
+    const pfns = Array.from(byPfn.keys()).sort((a,b) => a-b);
+    const bands = [];
+    let cur = null;
+    for (const pfn of pfns) {
+      if (!cur || pfn > cur.end + mergeGap + 1) {
+        cur = { id: bands.length, start: pfn, end: pfn, include: true, guard, errors: [] };
+        bands.push(cur);
+      } else {
+        cur.end = pfn;
+      }
+      cur.errors.push(...byPfn.get(pfn));
+    }
+    return bands;
+  }
+  function rebuildBcdBands() {
+    const p = state.parsed;
+    if (!p) return;
+    p.bcdSettings.mergeGap = cleanInt($('bcdMergeGap').value, 1);
+    p.bcdSettings.guard = cleanInt($('bcdDefaultGuard').value, 8);
+    p.bcdBands = buildBcdBands(p);
+    renderBcd(p);
+  }
+  function cleanInt(value, fallback) {
+    const n = Number.parseInt(value, 10);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  }
+  function applyBcdDefaults(renderAfter) {
+    const p = state.parsed;
+    if (!p) return;
+    const guard = cleanInt($('bcdDefaultGuard').value, 8);
+    p.bcdSettings.guard = guard;
+    for (const band of p.bcdBands) band.guard = guard;
+    if (renderAfter) renderBcd(p);
+  }
+  function handleBcdBandInput(ev) {
+    const p = state.parsed;
+    if (!p || !ev.target.closest('[data-bcd-band]')) return;
+    const row = ev.target.closest('[data-bcd-band]');
+    const idx = Number(row.getAttribute('data-bcd-band'));
+    const band = p.bcdBands[idx];
+    if (!band) return;
+    if (ev.target.matches('[data-bcd-include]')) band.include = ev.target.checked;
+    if (ev.target.matches('[data-bcd-guard]')) band.guard = cleanInt(ev.target.value, band.guard);
+    renderBcd(p);
+  }
+  function activeBcdPfns(p, guarded) {
+    const set = new Set();
+    for (const band of p.bcdBands) {
+      if (!band.include) continue;
+      const guard = guarded ? cleanInt(band.guard, 0) : 0;
+      const start = Math.max(0, band.start - guard);
+      const end = band.end + guard;
+      for (const pfn of pfnListFromRange(start, end)) set.add(pfn);
+    }
+    return Array.from(set).sort((a,b) => a-b);
+  }
+  function bcdCommandForPfns(pfns) {
+    if (!pfns.length) return 'No active PFNs selected.';
+    return `bcdedit /set {badmemory} badmemoryaccess no\nbcdedit /set {badmemory} badmemorylist ${pfns.map(fmtPfn).join(' ')}`;
+  }
+  function activeBandRanges(p, guarded) {
+    const ranges = [];
+    for (const band of p.bcdBands) {
+      if (!band.include) continue;
+      const guard = guarded ? cleanInt(band.guard, 0) : 0;
+      ranges.push({ start: Math.max(0, band.start - guard), end: band.end + guard });
+    }
+    return mergeRanges(ranges);
+  }
+  function mergeRanges(ranges) {
+    const sorted = ranges.slice().sort((a,b) => a.start - b.start || a.end - b.end);
+    const out = [];
+    for (const r of sorted) {
+      const last = out[out.length - 1];
+      if (!last || r.start > last.end + 1) out.push({ ...r });
+      else last.end = Math.max(last.end, r.end);
+    }
+    return out;
+  }
+  function linuxMemmapParam(range, escaped) {
+    const sizeK = (range.end - range.start + 1) * 4;
+    const startAddr = fmtAddr(range.start * 4096);
+    return `memmap=${sizeK}K${escaped ? '\\$' : '$'}${startAddr}`;
+  }
+  function linuxCommandForRanges(ranges) {
+    if (!ranges.length) return 'No active bands selected.';
+    return ranges.map(r => linuxMemmapParam(r, false)).join(' ');
+  }
+  function linuxGrubCommandForRanges(ranges) {
+    if (!ranges.length) return 'No active bands selected.';
+    const params = ranges.map(r => linuxMemmapParam(r, true)).join(' ');
+    return `# Add the memmap= parameters to your existing kernel arguments.
+GRUB_CMDLINE_LINUX_DEFAULT="... ${params}"
+
+# Then regenerate GRUB config, distro depending:
+# sudo update-grub
+# or: sudo grub-mkconfig -o /boot/grub/grub.cfg`;
+  }
+
+  function summarizeBitMasks(errors) {
+    const masks = new Map();
+    for (const e of errors) masks.set(e.bitMask, (masks.get(e.bitMask) || 0) + 1);
+    return Array.from(masks.entries()).sort((a,b) => b[1]-a[1]).slice(0, 4).map(([mask, count]) => `${mask} x${count}`).join(', ');
+  }
+  function renderBcd(p) {
+    if (!$('bcdBands')) return;
+    $('bcdDefaultGuard').value = String(p.bcdSettings.guard ?? 8);
+    $('bcdMergeGap').value = String(p.bcdSettings.mergeGap ?? 1);
+    const exactPfns = activeBcdPfns(p, false);
+    const guardedPfns = activeBcdPfns(p, true);
+    const guardedRanges = activeBandRanges(p, true);
+    const exactBytes = exactPfns.length * 4096;
+    const guardedBytes = guardedPfns.length * 4096;
+    $('bcdSummary').textContent = `${p.bcdBands.length} band(s), ${exactPfns.length} exact PFN(s) (${fmtBytes(exactBytes)}), ${guardedPfns.length} guarded PFN(s) (${fmtBytes(guardedBytes)}).`;
+    const risk = $('bcdRiskWarning');
+    if (p.bcdBands.length >= 3) {
+      risk.textContent = `This log has ${p.bcdBands.length} separated failing PFN band(s). That is several bad memory areas; page quarantine may be a useful experiment, but replacing, warrantying, or RMAing hardware is the safer long-term answer.`;
+      risk.classList.remove('hidden');
+    } else {
+      risk.classList.add('hidden');
+    }
+    $('bcdBands').innerHTML = p.bcdBands.map((band, idx) => {
+      const guard = cleanInt(band.guard, 0);
+      const gStart = Math.max(0, band.start - guard);
+      const gEnd = band.end + guard;
+      const uniqueExact = new Set(band.errors.map(e => pageOf(e.address))).size;
+      const errCount = band.errors.length;
+      const bitMasks = summarizeBitMasks(band.errors);
+      const firstAddr = Math.min(...band.errors.map(e => e.address));
+      const lastAddr = Math.max(...band.errors.map(e => e.address));
+      return `<div class="bcd-band ${band.include ? '' : 'disabled'}" data-bcd-band="${idx}">
+        <div>
+          <label><input type="checkbox" data-bcd-include ${band.include ? 'checked' : ''}> Include band</label>
+          <div class="bcd-band-title">${fmtPfnRange(band.start, band.end)}</div>
+          <div class="bcd-band-meta">Addresses ${fmtAddr(firstAddr)} - ${fmtAddr(lastAddr)}</div>
+        </div>
+        <div><label>Guard/pages<br><input data-bcd-guard type="number" min="0" max="4096" step="1" value="${guard}"></label></div>
+        <div><div class="small">Exact pages</div><div>${uniqueExact}</div><div class="bcd-band-meta">${fmtBytes(uniqueExact * 4096)}</div></div>
+        <div><div class="small">Guarded range</div><div>${fmtPfnRange(gStart, gEnd)}</div><div class="bcd-band-meta">${fmtBytes((gEnd - gStart + 1) * 4096)}</div></div>
+        <div><div class="small">Errors</div><div>${errCount}</div><div class="bcd-band-meta">${esc(bitMasks || 'no bit masks')}</div></div>
+      </div>`;
+    }).join('') || '<div class="small">No failing PFNs parsed.</div>';
+    $('bcdCommand').textContent = bcdCommandForPfns(guardedPfns);
+    $('bcdExactCommand').textContent = bcdCommandForPfns(exactPfns);
+    $('linuxCommand').textContent = linuxCommandForRanges(guardedRanges);
+    $('linuxGrubCommand').textContent = linuxGrubCommandForRanges(guardedRanges);
+    $('bcdCopyStatus').textContent = '';
+  }
+  async function copyBcdCommand() {
+    const text = $('bcdCommand').textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      $('bcdCopyStatus').textContent = 'Copied Windows command.';
+    } catch {
+      $('bcdCopyStatus').textContent = 'Copy failed; select the command manually.';
+    }
+  }
+  async function copyLinuxCommand() {
+    const text = $('linuxCommand').textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      $('bcdCopyStatus').textContent = 'Copied Linux params.';
+    } catch {
+      $('bcdCopyStatus').textContent = 'Copy failed; select the params manually.';
+    }
+  }
+
+  function renderTests(p) {
+    $('tests').innerHTML = `<table><thead><tr><th>Test</th><th>Name</th><th>Parsed error lines</th><th>Cumulative count</th><th>Buffer full</th><th>CPU model</th></tr></thead><tbody>${p.tests.map(t => `<tr><td>${t.id}</td><td>${esc(t.name)}</td><td>${t.errors || 0}</td><td>${t.cumulative ?? ''}</td><td>${t.bufferFull || 0}</td><td>${t.oneCpu ? '1 CPU' : 'all inferred CPUs'}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function esc(v) { return String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
+})();
+</script>
+</body>
+</html>
